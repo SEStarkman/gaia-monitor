@@ -1,0 +1,7 @@
+flask==3.0.0
+flask-cors==4.0.0
+gunicorn==21.2.0
+psutil==5.9.7
+google-cloud-firestore==2.14.0
+google-cloud-bigquery==3.14.0
+python-dateutil==2.8.2
