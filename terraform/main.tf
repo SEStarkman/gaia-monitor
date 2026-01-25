@@ -188,6 +188,13 @@ resource "google_project_iam_member" "deployer_logs" {
   member  = "serviceAccount:${google_service_account.deployer.email}"
 }
 
+# Allow service account to access terraform state bucket
+resource "google_storage_bucket_iam_member" "deployer_state_read" {
+  bucket = "gaia-16-terraform-state"
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.deployer.email}"
+}
+
 # -----------------------------------------------------------------------------
 # CLOUD BUILD TRIGGER
 # -----------------------------------------------------------------------------
