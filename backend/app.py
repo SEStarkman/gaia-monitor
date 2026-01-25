@@ -254,6 +254,88 @@ def delete_task(task_id):
 
 
 # =============================================================================
+# X/Twitter API Usage
+# =============================================================================
+
+X_API_MONTHLY_LIMIT = 1500  # Free tier tweet reads per month
+
+@app.route('/api/x-usage', methods=['GET'])
+def get_x_usage():
+    """Get X API usage for the current month."""
+    try:
+        db = get_firestore()
+        
+        # Get first day of current month
+        now = datetime.utcnow()
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        
+        # Query X API usage from Firestore
+        usage_ref = db.collection('x_api_usage').where(
+            'timestamp', '>=', month_start
+        ).order_by('timestamp')
+        
+        total_reads = 0
+        daily_usage = {}
+        
+        for doc in usage_ref.stream():
+            data = doc.to_dict()
+            reads = data.get('reads', 0)
+            timestamp = data.get('timestamp')
+            
+            total_reads += reads
+            
+            # Aggregate by day
+            if timestamp:
+                day_key = timestamp.strftime('%Y-%m-%d') if hasattr(timestamp, 'strftime') else str(timestamp)[:10]
+                if day_key not in daily_usage:
+                    daily_usage[day_key] = 0
+                daily_usage[day_key] += reads
+        
+        # Calculate percentage used
+        percent_used = round((total_reads / X_API_MONTHLY_LIMIT) * 100, 1) if X_API_MONTHLY_LIMIT > 0 else 0
+        remaining = max(0, X_API_MONTHLY_LIMIT - total_reads)
+        
+        # Format daily data for frontend
+        daily_list = [
+            {'date': k, 'reads': v}
+            for k, v in sorted(daily_usage.items())
+        ]
+        
+        return jsonify({
+            'month': now.strftime('%Y-%m'),
+            'total_reads': total_reads,
+            'monthly_limit': X_API_MONTHLY_LIMIT,
+            'remaining': remaining,
+            'percent_used': percent_used,
+            'daily': daily_list,
+            'resets_at': (month_start.replace(month=month_start.month % 12 + 1) if month_start.month < 12 
+                        else month_start.replace(year=month_start.year + 1, month=1)).isoformat(),
+            'timestamp': datetime.utcnow().isoformat()
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/x-usage/record', methods=['POST'])
+def record_x_usage():
+    """Record X API usage (called when making X API calls)."""
+    data = request.get_json()
+    
+    try:
+        db = get_firestore()
+        doc_ref = db.collection('x_api_usage').document()
+        doc_ref.set({
+            'reads': data.get('reads', 1),
+            'endpoint': data.get('endpoint', 'unknown'),
+            'query': data.get('query', ''),
+            'timestamp': firestore.SERVER_TIMESTAMP
+        })
+        return jsonify({'status': 'recorded', 'id': doc_ref.id})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# =============================================================================
 # Activity Feed
 # =============================================================================
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import SystemHealth from './components/SystemHealth'
 import TokenUsage from './components/TokenUsage'
+import XApiUsage from './components/XApiUsage'
 import TaskBoard from './components/TaskBoard'
 import ActivityFeed from './components/ActivityFeed'
 import { API_URL } from './config'
@@ -64,6 +65,7 @@ function App() {
         <div className="space-y-6">
           <SystemHealth />
           <TokenUsage />
+          <XApiUsage />
         </div>
 
         {/* Middle Column - Task Board */}
