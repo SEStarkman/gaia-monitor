@@ -419,6 +419,13 @@ resource "google_service_account_iam_member" "deployer_act_as_backend" {
   member             = "serviceAccount:${google_service_account.deployer.email}"
 }
 
+# Allow deployer to act as itself (for Cloud Build triggers)
+resource "google_service_account_iam_member" "deployer_act_as_self" {
+  service_account_id = google_service_account.deployer.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deployer.email}"
+}
+
 # -----------------------------------------------------------------------------
 # CLOUD BUILD TRIGGERS
 # -----------------------------------------------------------------------------
