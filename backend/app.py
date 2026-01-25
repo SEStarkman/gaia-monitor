@@ -93,15 +93,63 @@ def token_usage():
     days = request.args.get('days', 7, type=int)
     
     try:
-        # TODO: Read from Clawdbot logs or BigQuery
-        # For now, return mock data structure
+        db = get_firestore()
+        
+        # Calculate date range
+        end_date = datetime.utcnow()
+        start_date = end_date - timedelta(days=days)
+        
+        # Query token records from Firestore
+        tokens_ref = db.collection('token_usage').where(
+            'timestamp', '>=', start_date
+        ).order_by('timestamp')
+        
+        total_input = 0
+        total_output = 0
+        daily_usage = {}
+        model_usage = {}
+        
+        for doc in tokens_ref.stream():
+            data = doc.to_dict()
+            input_tokens = data.get('input_tokens', 0)
+            output_tokens = data.get('output_tokens', 0)
+            model = data.get('model', 'unknown')
+            timestamp = data.get('timestamp')
+            
+            total_input += input_tokens
+            total_output += output_tokens
+            
+            # Aggregate by day
+            if timestamp:
+                day_key = timestamp.strftime('%Y-%m-%d') if hasattr(timestamp, 'strftime') else str(timestamp)[:10]
+                if day_key not in daily_usage:
+                    daily_usage[day_key] = {'input': 0, 'output': 0}
+                daily_usage[day_key]['input'] += input_tokens
+                daily_usage[day_key]['output'] += output_tokens
+            
+            # Aggregate by model
+            if model not in model_usage:
+                model_usage[model] = {'input': 0, 'output': 0}
+            model_usage[model]['input'] += input_tokens
+            model_usage[model]['output'] += output_tokens
+        
+        # Estimate cost (Claude Opus pricing: $15/M input, $75/M output)
+        estimated_cost = (total_input * 15 / 1_000_000) + (total_output * 75 / 1_000_000)
+        
+        # Format daily data for frontend
+        daily_list = [
+            {'date': k, 'input': v['input'], 'output': v['output']}
+            for k, v in sorted(daily_usage.items())
+        ]
+        
         return jsonify({
             'period_days': days,
-            'total_tokens': 0,
-            'input_tokens': 0,
-            'output_tokens': 0,
-            'estimated_cost_usd': 0.0,
-            'daily': [],  # Will be populated with actual data
+            'total_tokens': total_input + total_output,
+            'input_tokens': total_input,
+            'output_tokens': total_output,
+            'estimated_cost_usd': round(estimated_cost, 2),
+            'daily': daily_list,
+            'by_model': model_usage,
             'timestamp': datetime.utcnow().isoformat()
         })
     except Exception as e:
