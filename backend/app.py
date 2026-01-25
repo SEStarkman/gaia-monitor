@@ -257,7 +257,7 @@ def delete_task(task_id):
 # X/Twitter API Usage
 # =============================================================================
 
-X_API_MONTHLY_LIMIT = 1500  # Free tier tweet reads per month
+X_API_MONTHLY_LIMIT = 15000  # Basic tier: 15K posts retrieval per month
 
 @app.route('/api/x-usage', methods=['GET'])
 def get_x_usage():
