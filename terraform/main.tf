@@ -297,15 +297,13 @@ resource "google_artifact_registry_repository" "gaia_monitor" {
 
 # -----------------------------------------------------------------------------
 # FIRESTORE DATABASE
+# Note: Using data source since (default) database likely already exists
+# If it doesn't exist, create it manually in GCP Console first
 # -----------------------------------------------------------------------------
 
-resource "google_firestore_database" "default" {
-  project     = var.gcp_project_id
-  name        = "(default)"
-  location_id = var.region
-  type        = "FIRESTORE_NATIVE"
-
-  depends_on = [google_project_service.firestore]
+data "google_firestore_database" "default" {
+  project = var.gcp_project_id
+  name    = "(default)"
 }
 
 # -----------------------------------------------------------------------------
@@ -319,7 +317,8 @@ resource "google_cloud_run_v2_service" "backend" {
 
   template {
     containers {
-      image = "${var.region}-docker.pkg.dev/${var.gcp_project_id}/gaia-monitor/backend:latest"
+      # Use placeholder image for initial deployment - Cloud Build will update this
+      image = "gcr.io/cloudrun/hello"
 
       ports {
         container_port = 8080
