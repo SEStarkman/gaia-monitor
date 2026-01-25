@@ -1,12 +1,12 @@
 steps:
-  # Get the backend URL from Cloud Run
+  # Get the backend URL from Cloud Run and write to .env
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: 'bash'
     args:
       - '-c'
       - |
-        API_URL=$(gcloud run services describe gaia-monitor-api --region=${_REGION} --format='value(status.url)' 2>/dev/null || echo "")
-        echo "VITE_API_URL=$API_URL" > .env
+        BACKEND_URL=$$(gcloud run services describe gaia-monitor-api --region=${_REGION} --format='value(status.url)' 2>/dev/null || echo "")
+        echo "VITE_API_URL=$$BACKEND_URL" > .env
         cat .env
     dir: '.'
 

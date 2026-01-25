@@ -242,6 +242,27 @@ resource "google_project_iam_member" "deployer_serviceusage_consumer" {
   member  = "serviceAccount:${google_service_account.deployer.email}"
 }
 
+# Manage Artifact Registry repositories
+resource "google_project_iam_member" "deployer_artifactregistry_admin" {
+  project = var.gcp_project_id
+  role    = "roles/artifactregistry.admin"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Manage Firestore databases
+resource "google_project_iam_member" "deployer_datastore_owner" {
+  project = var.gcp_project_id
+  role    = "roles/datastore.owner"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Manage Cloud Build triggers
+resource "google_project_iam_member" "deployer_cloudbuild_admin" {
+  project = var.gcp_project_id
+  role    = "roles/cloudbuild.builds.builder"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
 # -----------------------------------------------------------------------------
 # ENABLE ADDITIONAL APIS (Backend)
 # -----------------------------------------------------------------------------
