@@ -297,14 +297,9 @@ resource "google_artifact_registry_repository" "gaia_monitor" {
 
 # -----------------------------------------------------------------------------
 # FIRESTORE DATABASE
-# Note: Using data source since (default) database likely already exists
-# If it doesn't exist, create it manually in GCP Console first
+# The (default) database already exists in this project.
+# Backend will use it directly - no terraform management needed.
 # -----------------------------------------------------------------------------
-
-data "google_firestore_database" "default" {
-  project = var.gcp_project_id
-  name    = "(default)"
-}
 
 # -----------------------------------------------------------------------------
 # CLOUD RUN SERVICE (Backend API)
