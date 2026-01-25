@@ -258,16 +258,27 @@ def delete_task(task_id):
 # =============================================================================
 
 X_API_MONTHLY_LIMIT = 15000  # Basic tier: 15K posts retrieval per month
+X_API_BILLING_DAY = 17  # Billing cycle resets on the 17th of each month
 
 @app.route('/api/x-usage', methods=['GET'])
 def get_x_usage():
-    """Get X API usage for the current month."""
+    """Get X API usage for the current billing cycle."""
     try:
         db = get_firestore()
         
-        # Get first day of current month
+        # Get billing cycle start (17th of current or previous month)
         now = datetime.utcnow()
-        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if now.day >= X_API_BILLING_DAY:
+            # We're past the 17th, so cycle started this month
+            cycle_start = now.replace(day=X_API_BILLING_DAY, hour=0, minute=0, second=0, microsecond=0)
+        else:
+            # We're before the 17th, so cycle started last month
+            if now.month == 1:
+                cycle_start = now.replace(year=now.year - 1, month=12, day=X_API_BILLING_DAY, hour=0, minute=0, second=0, microsecond=0)
+            else:
+                cycle_start = now.replace(month=now.month - 1, day=X_API_BILLING_DAY, hour=0, minute=0, second=0, microsecond=0)
+        
+        month_start = cycle_start
         
         # Query X API usage from Firestore
         usage_ref = db.collection('x_api_usage').where(
@@ -308,8 +319,8 @@ def get_x_usage():
             'remaining': remaining,
             'percent_used': percent_used,
             'daily': daily_list,
-            'resets_at': (month_start.replace(month=month_start.month % 12 + 1) if month_start.month < 12 
-                        else month_start.replace(year=month_start.year + 1, month=1)).isoformat(),
+            'resets_at': (cycle_start.replace(month=cycle_start.month + 1) if cycle_start.month < 12 
+                        else cycle_start.replace(year=cycle_start.year + 1, month=1)).isoformat(),
             'timestamp': datetime.utcnow().isoformat()
         })
     except Exception as e:
