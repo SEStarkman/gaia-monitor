@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { API_URL } from '../config'
 
 function TaskBoard() {
   const [tasks, setTasks] = useState([])
@@ -11,7 +12,7 @@ function TaskBoard() {
 
   const fetchTasks = async () => {
     try {
-      const res = await fetch('/api/tasks')
+      const res = await fetch(`${API_URL}/api/tasks`)
       const data = await res.json()
       setTasks(data.tasks || [])
     } catch (err) {
@@ -26,7 +27,7 @@ function TaskBoard() {
     if (!newTask.trim()) return
 
     try {
-      const res = await fetch('/api/tasks', {
+      const res = await fetch(`${API_URL}/api/tasks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: newTask, status: 'backlog' })
@@ -42,7 +43,7 @@ function TaskBoard() {
 
   const updateTaskStatus = async (taskId, newStatus) => {
     try {
-      await fetch(`/api/tasks/${taskId}`, {
+      await fetch(`${API_URL}/api/tasks/${taskId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus })
@@ -55,7 +56,7 @@ function TaskBoard() {
 
   const deleteTask = async (taskId) => {
     try {
-      await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' })
+      await fetch(`${API_URL}/api/tasks/${taskId}`, { method: 'DELETE' })
       fetchTasks()
     } catch (err) {
       console.error('Failed to delete task:', err)

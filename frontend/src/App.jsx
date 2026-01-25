@@ -3,6 +3,7 @@ import SystemHealth from './components/SystemHealth'
 import TokenUsage from './components/TokenUsage'
 import TaskBoard from './components/TaskBoard'
 import ActivityFeed from './components/ActivityFeed'
+import { API_URL } from './config'
 
 function App() {
   const [health, setHealth] = useState(null)
@@ -16,7 +17,7 @@ function App() {
 
   const fetchHealth = async () => {
     try {
-      const res = await fetch('/api/health')
+      const res = await fetch(`${API_URL}/api/health`)
       const data = await res.json()
       setHealth(data)
       setLastUpdate(new Date())

@@ -243,7 +243,169 @@ resource "google_project_iam_member" "deployer_serviceusage_consumer" {
 }
 
 # -----------------------------------------------------------------------------
-# CLOUD BUILD TRIGGER
+# ENABLE ADDITIONAL APIS (Backend)
+# -----------------------------------------------------------------------------
+
+resource "google_project_service" "run" {
+  service            = "run.googleapis.com"
+  disable_on_destroy = false
+}
+
+resource "google_project_service" "firestore" {
+  service            = "firestore.googleapis.com"
+  disable_on_destroy = false
+}
+
+resource "google_project_service" "artifactregistry" {
+  service            = "artifactregistry.googleapis.com"
+  disable_on_destroy = false
+}
+
+# -----------------------------------------------------------------------------
+# ARTIFACT REGISTRY (for Docker images)
+# -----------------------------------------------------------------------------
+
+resource "google_artifact_registry_repository" "gaia_monitor" {
+  location      = var.region
+  repository_id = "gaia-monitor"
+  description   = "Docker images for GAIA Monitor"
+  format        = "DOCKER"
+
+  depends_on = [google_project_service.artifactregistry]
+}
+
+# -----------------------------------------------------------------------------
+# FIRESTORE DATABASE
+# -----------------------------------------------------------------------------
+
+resource "google_firestore_database" "default" {
+  project     = var.gcp_project_id
+  name        = "(default)"
+  location_id = var.region
+  type        = "FIRESTORE_NATIVE"
+
+  depends_on = [google_project_service.firestore]
+}
+
+# -----------------------------------------------------------------------------
+# CLOUD RUN SERVICE (Backend API)
+# -----------------------------------------------------------------------------
+
+resource "google_cloud_run_v2_service" "backend" {
+  name     = "gaia-monitor-api"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    containers {
+      image = "${var.region}-docker.pkg.dev/${var.gcp_project_id}/gaia-monitor/backend:latest"
+
+      ports {
+        container_port = 8080
+      }
+
+      env {
+        name  = "GCP_PROJECT"
+        value = var.gcp_project_id
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+      }
+    }
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 2
+    }
+
+    service_account = google_service_account.backend_runner.email
+  }
+
+  depends_on = [
+    google_project_service.run,
+    google_artifact_registry_repository.gaia_monitor
+  ]
+
+  lifecycle {
+    ignore_changes = [
+      template[0].containers[0].image,  # Managed by Cloud Build
+    ]
+  }
+}
+
+# Make Cloud Run service publicly accessible
+resource "google_cloud_run_v2_service_iam_member" "public" {
+  project  = var.gcp_project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.backend.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+# -----------------------------------------------------------------------------
+# BACKEND SERVICE ACCOUNT (for Cloud Run)
+# -----------------------------------------------------------------------------
+
+resource "google_service_account" "backend_runner" {
+  account_id   = "gaia-monitor-backend"
+  display_name = "GAIA Monitor Backend"
+  description  = "Service account for GAIA Monitor Cloud Run service"
+}
+
+# Allow backend to access Firestore
+resource "google_project_iam_member" "backend_firestore" {
+  project = var.gcp_project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.backend_runner.email}"
+}
+
+# Allow backend to access BigQuery (for analytics)
+resource "google_project_iam_member" "backend_bigquery" {
+  project = var.gcp_project_id
+  role    = "roles/bigquery.dataViewer"
+  member  = "serviceAccount:${google_service_account.backend_runner.email}"
+}
+
+# -----------------------------------------------------------------------------
+# DEPLOYER PERMISSIONS (Additional for backend)
+# -----------------------------------------------------------------------------
+
+# Allow deployer to push to Artifact Registry
+resource "google_artifact_registry_repository_iam_member" "deployer_push" {
+  project    = var.gcp_project_id
+  location   = var.region
+  repository = google_artifact_registry_repository.gaia_monitor.name
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Allow deployer to deploy to Cloud Run
+resource "google_project_iam_member" "deployer_run" {
+  project = var.gcp_project_id
+  role    = "roles/run.developer"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Allow deployer to read Cloud Run services (for getting backend URL during frontend build)
+resource "google_project_iam_member" "deployer_run_viewer" {
+  project = var.gcp_project_id
+  role    = "roles/run.viewer"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Allow deployer to act as the backend service account
+resource "google_service_account_iam_member" "deployer_act_as_backend" {
+  service_account_id = google_service_account.backend_runner.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# -----------------------------------------------------------------------------
+# CLOUD BUILD TRIGGERS
 # -----------------------------------------------------------------------------
 
 resource "google_cloudbuild_trigger" "frontend" {
@@ -265,6 +427,35 @@ resource "google_cloudbuild_trigger" "frontend" {
 
   substitutions = {
     _BUCKET_NAME = google_storage_bucket.frontend.name
+    _REGION      = var.region
+  }
+
+  service_account = google_service_account.deployer.id
+
+  depends_on = [google_project_service.cloudbuild]
+}
+
+resource "google_cloudbuild_trigger" "backend" {
+  name        = "gaia-monitor-backend"
+  description = "Build and deploy GAIA Monitor backend API"
+
+  github {
+    owner = split("/", var.github_repo)[0]
+    name  = split("/", var.github_repo)[1]
+
+    push {
+      branch = "^master$"
+    }
+  }
+
+  included_files = ["backend/**"]
+
+  filename = "backend/cloudbuild.yaml"
+
+  substitutions = {
+    _REGION         = var.region
+    _SERVICE_NAME   = google_cloud_run_v2_service.backend.name
+    _REPOSITORY     = google_artifact_registry_repository.gaia_monitor.name
   }
 
   service_account = google_service_account.deployer.id
@@ -279,6 +470,11 @@ resource "google_cloudbuild_trigger" "frontend" {
 output "website_url" {
   description = "Public URL for the monitor dashboard"
   value       = "https://storage.googleapis.com/${google_storage_bucket.frontend.name}/index.html"
+}
+
+output "api_url" {
+  description = "Backend API URL"
+  value       = google_cloud_run_v2_service.backend.uri
 }
 
 output "bucket_name" {
