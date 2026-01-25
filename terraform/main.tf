@@ -196,6 +196,46 @@ resource "google_storage_bucket_iam_member" "deployer_state_read" {
 }
 
 # -----------------------------------------------------------------------------
+# TERRAFORM CI PERMISSIONS
+# The deployer SA needs these to run terraform in CI
+# -----------------------------------------------------------------------------
+
+# View enabled APIs
+resource "google_project_iam_member" "deployer_serviceusage" {
+  project = var.gcp_project_id
+  role    = "roles/serviceusage.serviceUsageViewer"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Manage storage buckets (for frontend bucket)
+resource "google_project_iam_member" "deployer_storage_admin" {
+  project = var.gcp_project_id
+  role    = "roles/storage.admin"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Manage IAM bindings (for WIF and service account permissions)
+resource "google_project_iam_member" "deployer_iam_admin" {
+  project = var.gcp_project_id
+  role    = "roles/iam.securityAdmin"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Manage service accounts
+resource "google_project_iam_member" "deployer_sa_admin" {
+  project = var.gcp_project_id
+  role    = "roles/iam.serviceAccountAdmin"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Manage workload identity pools
+resource "google_project_iam_member" "deployer_wif_admin" {
+  project = var.gcp_project_id
+  role    = "roles/iam.workloadIdentityPoolAdmin"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# -----------------------------------------------------------------------------
 # CLOUD BUILD TRIGGER
 # -----------------------------------------------------------------------------
 
