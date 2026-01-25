@@ -24,6 +24,7 @@ build/
 *.tfstate
 *.tfstate.*
 .terraform.lock.hcl
+terraform.tfvars
 
 # OS
 .DS_Store
