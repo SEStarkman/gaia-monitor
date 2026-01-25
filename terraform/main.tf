@@ -235,6 +235,13 @@ resource "google_project_iam_member" "deployer_wif_admin" {
   member  = "serviceAccount:${google_service_account.deployer.email}"
 }
 
+# Use GCP services (required for Cloud Build submit)
+resource "google_project_iam_member" "deployer_serviceusage_consumer" {
+  project = var.gcp_project_id
+  role    = "roles/serviceusage.serviceUsageConsumer"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
 # -----------------------------------------------------------------------------
 # CLOUD BUILD TRIGGER
 # -----------------------------------------------------------------------------
