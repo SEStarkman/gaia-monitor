@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { API_URL } from '../config'
 
 function SystemHealth() {
   const [stats, setStats] = useState(null)
@@ -12,7 +13,7 @@ function SystemHealth() {
 
   const fetchStats = async () => {
     try {
-      const res = await fetch('/api/system')
+      const res = await fetch(`${API_URL}/api/system`)
       const data = await res.json()
       setStats(data)
     } catch (err) {

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { API_URL } from '../config'
 
 function TokenUsage() {
   const [usage, setUsage] = useState(null)
@@ -10,7 +11,7 @@ function TokenUsage() {
 
   const fetchUsage = async () => {
     try {
-      const res = await fetch('/api/tokens?days=7')
+      const res = await fetch(`${API_URL}/api/tokens?days=7`)
       const data = await res.json()
       setUsage(data)
     } catch (err) {

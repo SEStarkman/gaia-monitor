@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { API_URL } from '../config'
 
 function ActivityFeed() {
   const [activities, setActivities] = useState([])
@@ -12,7 +13,7 @@ function ActivityFeed() {
 
   const fetchActivity = async () => {
     try {
-      const res = await fetch('/api/activity?limit=20')
+      const res = await fetch(`${API_URL}/api/activity?limit=20`)
       const data = await res.json()
       setActivities(data.activities || [])
     } catch (err) {

@@ -1,11 +1,22 @@
 steps:
+  # Get the backend URL from Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        API_URL=$(gcloud run services describe gaia-monitor-api --region=${_REGION} --format='value(status.url)' 2>/dev/null || echo "")
+        echo "VITE_API_URL=$API_URL" > .env
+        cat .env
+    dir: '.'
+
   # Install dependencies
   - name: 'node:20'
     entrypoint: npm
     args: ['install']
     dir: '.'
 
-  # Build the React app
+  # Build the React app (will use .env file)
   - name: 'node:20'
     entrypoint: npm
     args: ['run', 'build']
@@ -41,6 +52,7 @@ steps:
 
 substitutions:
   _BUCKET_NAME: 'gaia-monitor'  # Overridden by trigger
+  _REGION: 'us-central1'
 
 options:
   logging: CLOUD_LOGGING_ONLY
