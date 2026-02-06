@@ -11,8 +11,13 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 from google.cloud import firestore
 from google.cloud import bigquery
+from google.cloud import storage
 
 app = Flask(__name__)
+
+# GCS bucket for workspace backup
+GCS_BUCKET = 'gaia-16-clawdbot-config'
+GCS_WORKSPACE_PREFIX = 'workspace/'
 CORS(app)
 
 # Initialize clients (will use default credentials on Cloud Run)
@@ -30,6 +35,13 @@ def get_bigquery():
     if bq is None:
         bq = bigquery.Client()
     return bq
+
+gcs = None
+def get_storage():
+    global gcs
+    if gcs is None:
+        gcs = storage.Client()
+    return gcs
 
 
 # =============================================================================
@@ -393,6 +405,141 @@ def log_activity():
         return jsonify({'status': 'logged', 'id': doc_ref.id}), 201
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+# =============================================================================
+# Cron Schedules
+# =============================================================================
+
+@app.route('/api/crons', methods=['GET'])
+def get_crons():
+    """Get cron job schedules from Firestore (synced from VM)."""
+    try:
+        db = get_firestore()
+        doc = db.collection('gaia_state').document('crons').get()
+        
+        if doc.exists:
+            data = doc.to_dict()
+            return jsonify({
+                'jobs': data.get('jobs', []),
+                'synced_at': data.get('synced_at'),
+                'timestamp': datetime.utcnow().isoformat()
+            })
+        else:
+            return jsonify({
+                'jobs': [],
+                'synced_at': None,
+                'timestamp': datetime.utcnow().isoformat()
+            })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/crons/<job_id>/run', methods=['POST'])
+def trigger_cron(job_id):
+    """Queue a cron job to be triggered (VM will pick it up)."""
+    try:
+        db = get_firestore()
+        doc_ref = db.collection('cron_triggers').document()
+        doc_ref.set({
+            'job_id': job_id,
+            'requested_at': firestore.SERVER_TIMESTAMP,
+            'status': 'pending'
+        })
+        return jsonify({'status': 'queued', 'id': doc_ref.id})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# =============================================================================
+# Memory Files
+# =============================================================================
+
+MEMORY_FILES = [
+    'MEMORY.md',
+    'TOOLS.md',
+    'SOUL.md',
+    'AGENTS.md',
+    'USER.md',
+    'HEARTBEAT.md'
+]
+
+@app.route('/api/memory/files', methods=['GET'])
+def list_memory_files():
+    """List available memory files from GCS backup."""
+    try:
+        client = get_storage()
+        bucket = client.bucket(GCS_BUCKET)
+        
+        files = []
+        
+        # Add root MD files
+        for filename in MEMORY_FILES:
+            blob = bucket.blob(f'{GCS_WORKSPACE_PREFIX}{filename}')
+            if blob.exists():
+                files.append(filename)
+        
+        # Add memory/*.md files
+        blobs = bucket.list_blobs(prefix=f'{GCS_WORKSPACE_PREFIX}memory/')
+        for blob in blobs:
+            if blob.name.endswith('.md'):
+                # Extract just the filename relative to workspace
+                relative_path = blob.name.replace(GCS_WORKSPACE_PREFIX, '')
+                files.append(relative_path)
+        
+        return jsonify({
+            'files': sorted(files),
+            'timestamp': datetime.utcnow().isoformat()
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/memory/files/<path:filename>', methods=['GET'])
+def get_memory_file(filename):
+    """Get content of a memory file from GCS backup."""
+    try:
+        client = get_storage()
+        bucket = client.bucket(GCS_BUCKET)
+        blob = bucket.blob(f'{GCS_WORKSPACE_PREFIX}{filename}')
+        
+        if not blob.exists():
+            return jsonify({'error': 'File not found'}), 404
+        
+        content = blob.download_as_text()
+        return jsonify({
+            'filename': filename,
+            'content': content,
+            'updated': blob.updated.isoformat() if blob.updated else None,
+            'timestamp': datetime.utcnow().isoformat()
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/memory/files/<path:filename>', methods=['PUT'])
+def update_memory_file(filename):
+    """Update a memory file in GCS backup."""
+    data = request.get_json()
+    content = data.get('content')
+    
+    if content is None:
+        return jsonify({'error': 'Content is required'}), 400
+    
+    try:
+        client = get_storage()
+        bucket = client.bucket(GCS_BUCKET)
+        blob = bucket.blob(f'{GCS_WORKSPACE_PREFIX}{filename}')
+        
+        blob.upload_from_string(content, content_type='text/markdown')
+        
+        return jsonify({
+            'status': 'updated',
+            'filename': filename,
+            'timestamp': datetime.utcnow().isoformat()
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 
 # =============================================================================
 # Main
